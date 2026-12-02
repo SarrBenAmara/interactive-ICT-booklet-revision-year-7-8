@@ -17,6 +17,7 @@ const els = P.map((p, i) => {
     const b = document.createElement('button'); b.className = 'hot'; b.style.top = (y - 39) + 'px';
     b.setAttribute('aria-label', `Go to unit ${k + 1}`); b.onclick = () => jump(notesIdx(k + 1)); d.appendChild(b);
   });
+  if (p.prac) { const ov = document.createElement('div'); ov.className = 'ansov'; ov.innerHTML = '<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>Tap to answer this page</span>'; d.appendChild(ov); }
   if (p.notes) { const nb = document.createElement('div'); nb.className = 'nb'; nb.dataset.u = p.notes; nb.innerHTML = '<i><b></b></i><span></span>'; d.appendChild(nb); }
   return d;
 });
@@ -47,11 +48,15 @@ const V = {
   reason: s => /organi|tidy|neat|find|quick|fast|easy|easi|together|similar|group|lose|lost|order|search|sort|messy/.test(norm(s)),
   strname: s => /^\s*["“”'‘’].*[a-z].*["“”'‘’]\s*$/i.test(s),
   num: s => /^\s*\d{1,3}\s*$/.test(s),
+  storage: ['hard drive', 'hard disk', 'hdd', 'ssd', 'usb', 'flash', 'memory card', 'sd card', 'cd', 'dvd', 'cloud', 'external drive', 'memory stick', 'pen drive'],
+  ictwhy: s => /work|learn|study|school|communicat|share|sharing|information|problem|solve|create|manage|anywhere|everyday|daily|connect|talk|chat|email|faster|quick|easy|easier|help|organis|organiz|store|find/.test(norm(s)),
+  varwhy: s => /store|keep|save|hold|data|update|change|use|reuse|flexible|remember|calculat|value|result|information/.test(norm(s)),
+  sorted: s => /unsort|not sort|isn ?t sort|is not sort|not in order|no order|not ordered|random|mix|jumbled|not arranged|in order|sort/.test(norm(s)) && !/^\s*(it )?(is )?sorted\s*$/.test(norm(s)),
 };
 function blankOK(el) {
   const t = el.textContent.trim(); if (!t) return false;
   const acc = el.dataset.acc || '';
-  if (acc.startsWith('v:')) { const v = V[acc.slice(2)]; return Array.isArray(v) ? v.some(x => ns(t).includes(ns(x))) : v(t); }
+  if (acc.startsWith('v:')) { const v = V[acc.slice(2)]; if (!v) return t.length > 1; return Array.isArray(v) ? v.some(x => ns(t).includes(ns(x))) : v(t); }
   const u = ns(t);
   return [el.dataset.a, ...acc.split('|')].filter(Boolean).map(ns).some(c => c === u || (/^[a-z]+$/.test(c) && c.length >= 5 && lev(c, u) <= (c.length >= 9 ? 2 : 1)));
 }
@@ -83,7 +88,7 @@ function mark(u, quiet, left = 0) {
   ST.res[u] = {s, t:its.length}; save(true); refresh();
   if (!quiet) {
     const pc = Math.round(s / its.length * 100);
-    toast(`Unit ${u}: ${s} / ${its.length} (${pc}%). ${left ? `${left} left blank. ` : ''}${msg(pc)}`);
+    toast(`Unit ${u}: ${s} / ${its.length} (${pc}%). ${msg(pc)}`);
     if (pc >= 80) confetti();
     if (allDone() && !ST.certShown) {
       ST.certShown = 1; ST.certDate = new Date().toLocaleDateString('en-GB', {day:'numeric', month:'long', year:'numeric'}); save(true);
@@ -103,9 +108,9 @@ document.addEventListener('click', e => {
   if (e.target.closest('.edit-name')) { openModal(); return; }
   if (e.target.closest('.checked')) return;
   const o = e.target.closest('.opt');
-  if (o) { const wasOn = o.classList.contains('on'); o.parentElement.querySelectorAll('.opt').forEach(x => x.classList.remove('on')); if (!wasOn) o.classList.add('on'); save(); return; }
+  if (o) { const wasOn = o.classList.contains('on'); o.parentElement.querySelectorAll('.opt').forEach(x => x.classList.remove('on')); if (!wasOn) o.classList.add('on'); save(); clearNeed(o); return; }
   const t = e.target.closest('.tk');
-  if (t) { const wasOn = t.classList.contains('on'); t.parentElement.querySelectorAll('.tk').forEach(x => x.classList.remove('on')); t.classList.toggle('on', !wasOn); save(); return; }
+  if (t) { const wasOn = t.classList.contains('on'); t.parentElement.querySelectorAll('.tk').forEach(x => x.classList.remove('on')); t.classList.toggle('on', !wasOn); save(); clearNeed(t); return; }
 });
 document.addEventListener('click', e => { // stars stay usable after checking
   const s = e.target.closest('.star'); if (!s) return;
@@ -116,10 +121,20 @@ const armed = new WeakMap();
 function onCheck(btn) {
   const u = +btn.dataset.u, pg = els[pracIdx(u)];
   if (pg.querySelector('.ex.checked')) { clearMarks(pg); delete ST.res[u]; save(true); refresh(); toast('Fix your answers, then press Check my answers again.'); return; }
-  const left = items(pg).filter(it => !answered(it)).length;
-  mark(u, false, left);
+  pg.querySelectorAll('.need').forEach(x => x.classList.remove('need'));
+  const miss = items(pg).filter(it => !answered(it));
+  if (miss.length) {
+    miss.forEach(it => it.el.classList.add('need'));
+    toast(`Answer every question first: ${miss.length} still to do (outlined in orange). Then press Check my answers.`);
+    return;
+  }
+  mark(u);
 }
-document.addEventListener('input', e => { if (e.target.closest('.bl')) save(); });
+function clearNeed(el) {
+  const pg = el.closest('.pg'); if (!pg) return;
+  pg.querySelectorAll('.need').forEach(x => { if (x.classList.contains('bl') ? x.textContent.trim() : x.querySelector('.on')) x.classList.remove('need'); });
+}
+document.addEventListener('input', e => { if (e.target.closest('.bl')) { save(); clearNeed(e.target); } });
 document.addEventListener('keydown', e => { if (e.target.classList && e.target.classList.contains('bl') && e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
 
 /* ---------- everything that fills in by itself ---------- */
@@ -286,6 +301,7 @@ function fit() {
   r.setProperty('--ov', ov + 'px'); r.setProperty('--hx', (pw + ov) / 1055); r.setProperty('--hy', (ph + 2 * ov) / 1491);
   const m = spread ? 'spread' : 'single';
   if (m !== mode) { mode = m; build(); }
+  book.classList.toggle('small', mode === 'single' && pw < 600);
   settle();
 }
 function face(cls, idx) {
@@ -318,7 +334,8 @@ function stacks(k) {
 }
 function settle() {
   leaves.forEach((l, i) => { l.style.transition = 'none'; l.style.transform = `rotateY(${i < n ? -180 : 0}deg)`; l.style.zIndex = i < n ? i + 2 : L - i + 2;
-    const vis = mode === 'spread' ? Math.abs(i - n) <= 2 || Math.abs(i - (n - 1)) <= 1 : Math.abs(i - n) <= 1; l.style.visibility = vis ? '' : 'hidden'; });
+    const vis = mode === 'spread' ? Math.abs(i - n) <= 2 || Math.abs(i - (n - 1)) <= 1 : Math.abs(i - n) <= 1; l.style.visibility = vis ? '' : 'hidden';
+    const live = mode === 'spread' ? (i === n || i === n - 1) : i === n; l.style.pointerEvents = live ? '' : 'none'; });
   book.style.transform = `translateX(${shiftFor(n)}px)`;
   stacks(n);
   cp = mode === 'spread' ? (n === 0 ? 0 : Math.min(2 * n - 1, N - 1)) : n;
@@ -352,9 +369,11 @@ function jump(page) {
 let drag = null;
 book.addEventListener('pointerdown', e => {
   if (busy || e.target.closest(INTER) || e.button > 0) return;
-  const r = book.getBoundingClientRect(), mid = r.left + r.width / 2, dir = e.clientX >= mid ? 1 : -1;
-  if (dir > 0 && n >= maxN()) return; if (dir < 0 && n <= 0) return;
-  drag = {dir, i:dir > 0 ? n : n - 1, x0:e.clientX, moved:false, p:0, edge:dir > 0 ? (r.right - e.clientX) / pw : (e.clientX - r.left) / pw, id:e.pointerId};
+  const r = book.getBoundingClientRect(), mid = r.left + r.width / 2; let dir = e.clientX >= mid ? 1 : -1;
+  const onOv = !!e.target.closest('.ansov');
+  if (!onOv) { if (dir > 0 && n >= maxN()) return; if (dir < 0 && n <= 0) return; }
+  else if ((dir > 0 && n >= maxN()) || (dir < 0 && n <= 0)) dir = -dir;
+  drag = {tgt:e.target, dir, i:dir > 0 ? n : n - 1, x0:e.clientX, moved:false, p:0, edge:dir > 0 ? (r.right - e.clientX) / pw : (e.clientX - r.left) / pw, id:e.pointerId};
   book.setPointerCapture(e.pointerId);
 });
 book.addEventListener('pointermove', e => {
@@ -370,7 +389,7 @@ book.addEventListener('pointermove', e => {
 });
 const endDrag = e => {
   if (!drag || e.pointerId !== drag.id) return; const d = drag; drag = null;
-  if (!d.moved) { if (d.edge < 0.3) flip(d.dir); return; }
+  if (!d.moved) { if (d.tgt && d.tgt.closest && d.tgt.closest('.ansov')) { openZoom([n]); return; } if (d.edge < 0.3) flip(d.dir); return; }
   const done = d.p > 0.22;
   animate(d.i, done ? (d.dir > 0 ? -180 : 0) : (d.dir > 0 ? 0 : -180), done ? n + d.dir : n, Math.max(250, 600 * (done ? 1 - d.p : d.p)));
 };
@@ -402,14 +421,16 @@ $('#thumbs').innerHTML = P.map((p, i) => `<button data-p="${i}"><span class="tm$
 $('#thumbs').onclick = e => { const b = e.target.closest('[data-p]'); if (b) jump(+b.dataset.p); };
 $('#bPages').onclick = () => { $$('#thumbs button').forEach(b => b.classList.toggle('cur', +b.dataset.p === cp || (mode === 'spread' && +b.dataset.p === cp + 1 && n > 0 && n < L))); $('#ovPages').classList.add('show'); };
 const visible = () => mode === 'spread' ? [2 * n - 1, 2 * n].filter(i => i >= 0 && i < N) : [n];
-$('#bZoom').onclick = () => {
-  const idx = visible(), zw = $('#zw'), w = Math.min(innerWidth - 16, 1055);
-  $('#zt').textContent = idx.map(i => P[i].t).join('  ·  ');
+function openZoom(idx) {
+  const zw = $('#zw'), small = innerWidth < 700, w = small ? 760 : Math.min(innerWidth - 16, 1055);
+  zw.style.alignItems = w > innerWidth - 16 ? 'flex-start' : 'center';
+  $('#zt').textContent = idx.map(i => P[i].t).join('  ·  ') + (small ? '  (scroll and pinch to zoom)' : '');
   idx.forEach(i => { const el = els[i]; zoomBack.push([el, el.parentNode, el.nextSibling]);
     const box = document.createElement('div'); box.className = 'zp'; box.style.width = w + 'px'; box.style.height = (w * 1491 / 1055) + 'px';
     el.style.transform = `scale(${w / 1055})`; box.appendChild(el); zw.appendChild(box); });
-  $('#ovZoom').classList.add('show'); $('#ovZoom').scrollTop = 0;
-};
+  $('#ovZoom').classList.add('show'); $('#ovZoom').scrollTop = 0; $('#ovZoom').scrollLeft = 0;
+}
+$('#bZoom').onclick = () => openZoom(visible());
 $('#bSnd').onclick = e => { snd = !snd; e.currentTarget.classList.toggle('on', snd); $('#sw').style.display = snd ? '' : 'none'; };
 $('#bFull').onclick = () => { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); } catch (_) {} };
 $('#bToc').onclick = () => jump(2);
