@@ -68,7 +68,7 @@ function clearMarks(pg) {
   pg.querySelector('.ex').classList.remove('checked');
   pg.querySelectorAll('.bd .bl').forEach(b => b.setAttribute('contenteditable', 'true'));
 }
-function mark(u, quiet) {
+function mark(u, quiet, left = 0) {
   const pg = els[pracIdx(u)], its = items(pg); let s = 0;
   clearMarks(pg);
   its.forEach(it => {
@@ -83,7 +83,7 @@ function mark(u, quiet) {
   ST.res[u] = {s, t:its.length}; save(true); refresh();
   if (!quiet) {
     const pc = Math.round(s / its.length * 100);
-    toast(`Unit ${u}: ${s} / ${its.length} (${pc}%). ${msg(pc)}`);
+    toast(`Unit ${u}: ${s} / ${its.length} (${pc}%). ${left ? `${left} left blank. ` : ''}${msg(pc)}`);
     if (pc >= 80) confetti();
     if (allDone() && !ST.certShown) {
       ST.certShown = 1; ST.certDate = new Date().toLocaleDateString('en-GB', {day:'numeric', month:'long', year:'numeric'}); save(true);
@@ -115,13 +115,9 @@ document.addEventListener('click', e => { // stars stay usable after checking
 const armed = new WeakMap();
 function onCheck(btn) {
   const u = +btn.dataset.u, pg = els[pracIdx(u)];
-  if (pg.querySelector('.ex.checked')) { clearMarks(pg); delete ST.res[u]; save(true); refresh(); toast('Fix your answers, then check again.'); return; }
+  if (pg.querySelector('.ex.checked')) { clearMarks(pg); delete ST.res[u]; save(true); refresh(); toast('Fix your answers, then press Check my answers again.'); return; }
   const left = items(pg).filter(it => !answered(it)).length;
-  if (left && !armed.get(btn)) {
-    armed.set(btn, 1); btn.querySelector('span').textContent = `${left} left blank: check anyway?`; btn.classList.add('warn');
-    setTimeout(() => { armed.delete(btn); btn.classList.remove('warn'); refresh(); }, 4000); return;
-  }
-  armed.delete(btn); btn.classList.remove('warn'); mark(u);
+  mark(u, false, left);
 }
 document.addEventListener('input', e => { if (e.target.closest('.bl')) save(); });
 document.addEventListener('keydown', e => { if (e.target.classList && e.target.classList.contains('bl') && e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
